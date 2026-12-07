@@ -29,7 +29,35 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color:
 #hint { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(20,24,22,.78); color: #fff; padding: 12px 18px;
   border-radius: 10px; z-index: 6; pointer-events: none; text-align: center; transition: opacity .4s; }
 .hidden { opacity: 0; }
+#b-doll { display: flex; gap: 6px; align-items: center; font-size: 20px; }
+#b-doll .lbl { font-size: 15px; }
+#doll { position: fixed; inset: 0; z-index: 8; background: radial-gradient(ellipse at 50% 40%, #f4f4ef, #d9ddd5); display: flex; flex-direction: column;
+  transition: opacity .35s, transform .35s; }
+#doll.off { opacity: 0; pointer-events: none; transform: scale(1.04); }
+#doll-head { display: flex; align-items: center; gap: 12px; padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 6px max(14px, env(safe-area-inset-left)); }
+#doll-head > div:first-child { flex: 1; min-width: 0; }
+#doll-head .t { font-size: 17px; font-weight: 650; }
+#doll-head .s { font-size: 13px; opacity: .7; }
+#doll-tabs { display: flex; gap: 4px; background: rgba(0,0,0,.06); border-radius: 10px; padding: 3px; }
+#doll-tabs:empty { display: none; }
+#doll-tabs button { border: 0; background: transparent; font: inherit; font-weight: 600; padding: 7px 12px; border-radius: 8px; cursor: pointer; color: var(--ink); }
+#doll-tabs button.on { background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+#doll-close { width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--accent); color: #fff; font-size: 17px; cursor: pointer; flex: none; }
+#doll-stage { flex: 1; min-height: 0; overflow: hidden; display: grid; place-items: center; padding: 4px 10px max(14px, env(safe-area-inset-bottom)); }
+#doll-wrap { position: relative; width: 300px; height: 200px; }
+#doll-img { display: block; width: 100%; height: 100%; border-radius: 12px; box-shadow: 0 6px 30px rgba(0,0,0,.18); }
+.dd { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid #fff; background: var(--accent);
+  box-shadow: 0 1px 6px rgba(0,0,0,.45); cursor: pointer; padding: 0; transition: transform .15s; }
+.dd:hover, .dd:focus-visible { transform: scale(1.3); outline: none; }
+.dd.me { background: #d2553f; animation: ddp 1.6s infinite; }
+@keyframes ddp { 0%,100% { box-shadow: 0 0 0 0 rgba(210,85,63,.55), 0 1px 6px rgba(0,0,0,.45); } 50% { box-shadow: 0 0 0 9px rgba(210,85,63,0), 0 1px 6px rgba(0,0,0,.45); } }
+.dd span { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); white-space: nowrap; background: rgba(20,24,22,.85); color: #fff;
+  font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 6px; pointer-events: none; opacity: 0; transition: opacity .15s; }
+.dd:hover span, .dd:focus-visible span, .dd.me span { opacity: 1; }
 @media (max-width: 640px) {
+  #b-doll .lbl { display: none; }
+  .dd { width: 18px; height: 18px; margin: -9px 0 0 -9px; border-width: 2px; }
+  #doll-head .s { display: none; }
   #map { width: 150px; height: 120px; }
   #top .room { font-size: 15px; }
   #b-play .lbl { display: none; }

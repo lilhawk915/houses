@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>3D Walkthrough</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath d=%22M1 8 8 2l7 6v7H1z%22 fill=%22%233e4a44%22/%3E%3C/svg%3E">
@@ -21,9 +20,14 @@
   <button id="b-prev" title="Previous spot (←)">‹</button>
   <button id="b-play" title="Play the walkthrough (space)"><span id="play-ico">▶</span><span class="lbl">Play</span></button>
   <button id="b-next" title="Next spot (→)">›</button>
+  <button id="b-doll" title="See the whole house from above (H)">⌂<span class="lbl">Whole house</span></button>
   <select id="rooms" title="Go to a room"></select>
   <button id="b-full" title="Full screen">⛶</button>
 </nav>
+<div id="doll" class="off" aria-hidden="true">
+  <div id="doll-head"><div><div class="t">The whole house</div><div class="s">Tap a dot to step inside that spot.</div></div><div id="doll-tabs"></div><button id="doll-close" title="Back inside (Esc)">✕</button></div>
+  <div id="doll-stage"><div id="doll-wrap"><img id="doll-img" alt="The house from above with the roof off"><div id="doll-dots"></div></div></div>
+</div>
 <script type="module" src="pano.js"></script>
 </body>
 </html>

@@ -238,6 +238,51 @@ map.addEventListener("click", (e) => {
   if (best) { stopPlay(); go(best.id); }
 });
 
+// ---------------------------------------------------------------- whole house from above (dollhouse picture, one per floor)
+const D = data.doll;
+if (!D || !D.levels || !D.levels.length) $("b-doll").remove();
+else {
+  const ov = $("doll"), img = $("doll-img"), dots = $("doll-dots"), wrap = $("doll-wrap");
+  let lv = 0;
+  const fit = () => {                                    // largest picture that fits the stage at the picture's own shape
+    const hh = $("doll-head").getBoundingClientRect().height, aw = innerWidth - 24, ah = innerHeight - hh - 28;
+    const w = Math.max(160, Math.min(aw, ah * D.ar));
+    wrap.style.width = w + "px"; wrap.style.height = w / D.ar + "px";
+  };
+  const show = (k) => {
+    lv = k; const L = D.levels[k];
+    img.src = L.image;
+    [...$("doll-tabs").children].forEach((b, i) => b.classList.toggle("on", i === k));
+    dots.innerHTML = "";
+    for (const [id, [u, v]] of Object.entries(L.spots)) {
+      if (!S[id]) continue;
+      const b = document.createElement("button"); b.className = "dd" + (cur && cur.id === id ? " me" : "");
+      b.style.left = u * 100 + "%"; b.style.top = v * 100 + "%";
+      b.innerHTML = `<span>${S[id].room}${cur && cur.id === id ? " · you are here" : ""}</span>`; b.title = S[id].room;
+      b.onclick = () => { closeDoll(); go(id); };
+      dots.appendChild(b);
+    }
+  };
+  if (D.levels.length > 1) D.levels.forEach((L, i) => {
+    const b = document.createElement("button"); b.textContent = L.name; b.onclick = () => show(i); $("doll-tabs").appendChild(b);
+  });
+  window.openDoll = () => {
+    stopPlay();
+    const k = cur ? D.levels.findIndex((L) => L.spots[cur.id]) : -1;
+    show(k >= 0 ? k : D.levels.findIndex((L) => L.main) >= 0 ? D.levels.findIndex((L) => L.main) : 0);
+    ov.classList.remove("off"); ov.setAttribute("aria-hidden", "false"); fit();
+  };
+  window.closeDoll = () => { ov.classList.add("off"); ov.setAttribute("aria-hidden", "true"); };
+  $("b-doll").onclick = openDoll; $("doll-close").onclick = closeDoll;
+  addEventListener("resize", () => { if (!ov.classList.contains("off")) fit(); });
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeDoll();
+    else if (e.key === "h" || e.key === "H") ov.classList.contains("off") ? openDoll() : closeDoll();
+  });
+  new Image().src = D.levels[0].image;                  // warm the cache so it opens instantly
+}
+function closeDoll() { window.closeDoll && window.closeDoll(); }
+
 function hint(t, ms = 3200) { const h = $("hint"); h.textContent = t; h.classList.remove("hidden"); clearTimeout(hint.t); hint.t = setTimeout(() => h.classList.add("hidden"), ms); }
 
 // ---------------------------------------------------------------- loop
