@@ -799,6 +799,7 @@ if (client) {
 }
 
 window.__p2w = { me, setMode, roomAt, capture, client,
+  three: { scene, renderer, camera, pmrem, groups, P, floorAt, data, isTouch, get houseRoot() { return houseRoot; } },
   mats() { const s = new Set(); houseRoot.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => s.add(m)); }); return [...s]; }, get stops() { if (!stops) buildStops(); return stops; }, get tourT() { return tourT; }, set tourT(v) { tourT = v; },
   mat(name) { let r = null; houseRoot.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.name === name) r = m; }); }); return r; },
   pick(x, y, z) {   // plan inches; cast straight down, report what's drawn there
