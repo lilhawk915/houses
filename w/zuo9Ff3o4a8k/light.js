@@ -12,7 +12,8 @@ await wait(() => window.__p2w && window.__p2w.reflectionsReady);
 const P2W = window.__p2w, { scene, renderer, camera, groups, isTouch, houseRoot } = P2W.three;
 const q = new URLSearchParams(location.search);
 const OFF = q.get("light") === "0";
-const CFG = { glow: +(q.get("glow") ?? 0.42), sky: +(q.get("sky") ?? 0.3), wb: +(q.get("wb") ?? 0.7), indoor: +(q.get("ev") ?? 1.25), outdoor: 1.0 };
+const CFG = { glow: +(q.get("glow") ?? 0.42), sky: +(q.get("sky") ?? 0.3), wb: +(q.get("wb") ?? 0.7), indoor: +(q.get("ev") ?? 1.25), outdoor: 1.0,
+  ao: +(q.get("ao") ?? (isTouch ? 0 : 0.5)), aoR: +(q.get("aor") ?? 0.22) };   // contact shadows: strength, reach in metres (off on phones)
 
 // ---------------------------------------------------------------- 2. white balance (indoor groups only)
 const INDOOR = ["LM_walls", "LM_ceilings", "LM_fixtures", "LM_furniture"];
@@ -61,13 +62,51 @@ const addMat = new THREE.ShaderMaterial({
       gl_FragColor = vec4(g * k, 1.0); }`,
 });
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blurMat); quad.frustumCulled = false; fsScene.add(quad);
-const rt = (w, h, depth) => new THREE.WebGLRenderTarget(Math.max(2, w | 0), Math.max(2, h | 0), { depthBuffer: !!depth, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+const rt = (w, h, depth) => { w = Math.max(2, w | 0); h = Math.max(2, h | 0);
+  const o = { depthBuffer: !!depth, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
+  if (depth) { o.depthTexture = new THREE.DepthTexture(w, h); o.depthTexture.type = THREE.UnsignedIntType; o.depthTexture.minFilter = o.depthTexture.magFilter = THREE.NearestFilter; }
+  return new THREE.WebGLRenderTarget(w, h, o); };
+// 4. contact shadows: the bake holds the big soft shadows; this adds the small dark line where a chair leg meets the
+//    floor or a cabinet meets the wall. It reads the depth picture from the black pass above (no extra house render).
+const aoMat = new THREE.ShaderMaterial({
+  uniforms: { tD: { value: null }, P: { value: new THREE.Matrix4() }, Pi: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, R: { value: CFG.aoR }, K: { value: CFG.ao } },
+  depthTest: false, depthWrite: false, vertexShader: blurMat.vertexShader,
+  fragmentShader: `varying vec2 v; uniform sampler2D tD; uniform mat4 P; uniform mat4 Pi; uniform vec2 px; uniform float R; uniform float K;
+    vec3 vp(vec2 uv){ float d = texture2D(tD, uv).x; vec4 c = Pi * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return c.xyz / c.w; }
+    void main(){
+      if (texture2D(tD, v).x >= 0.99999) { gl_FragColor = vec4(1.0); return; }
+      vec3 p = vp(v);
+      vec3 x1 = vp(v + vec2(px.x, 0.0)), x0 = vp(v - vec2(px.x, 0.0)), y1 = vp(v + vec2(0.0, px.y)), y0 = vp(v - vec2(0.0, px.y));
+      vec3 dx = abs(x1.z - p.z) < abs(p.z - x0.z) ? x1 - p : p - x0;
+      vec3 dy = abs(y1.z - p.z) < abs(p.z - y0.z) ? y1 - p : p - y0;
+      vec3 n = normalize(cross(dx, dy)); if (n.z < 0.0) n = -n;
+      vec3 t = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), b = cross(n, t);
+      float ang = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      float ndv = dot(n, normalize(-p));                       // surfaces seen edge-on have unreliable depth: ease off there
+      float occ = 0.0, bias = (0.008 + 0.006 * -p.z) / max(ndv, 0.2);
+      for (int i = 0; i < 12; i++) {
+        float fi = float(i), r = sqrt((fi + 0.5) / 12.0), a = ang + fi * 2.39996;
+        vec3 dir = cos(a) * r * t + sin(a) * r * b + sqrt(1.0 - r * r) * n;
+        vec3 sp = p + dir * R * mix(0.3, 1.0, (fi + 1.0) / 12.0);
+        vec4 qv = P * vec4(sp, 1.0); vec2 suv = qv.xy / qv.w * 0.5 + 0.5;
+        vec3 d = vp(suv) - p; float len = length(d), dn = dot(d, n);       // how far the real surface there rises above this one
+        occ += step(bias, dn) * (1.0 - smoothstep(R, R * 1.8, len)) * clamp(dn / max(len, 1e-4) * 1.6, 0.0, 1.0);
+      }
+      float fade = (1.0 - smoothstep(5.0, 9.0, -p.z)) * smoothstep(0.2, 0.5, ndv);           // far away a pixel is wider than the shadow: only noise
+      gl_FragColor = vec4(vec3(1.0 - K * fade * occ / 12.0), 1.0); }`,
+});
+const mulMat = new THREE.ShaderMaterial({
+  uniforms: { t: { value: null } }, depthTest: false, depthWrite: false, transparent: true, toneMapped: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
+  vertexShader: blurMat.vertexShader, fragmentShader: "varying vec2 v; uniform sampler2D t; void main(){ gl_FragColor = vec4(texture2D(t, v).rgb, 1.0); }",
+});
+let aoA, aoB;
 function sizeTargets() {
   const s = renderer.getDrawingBufferSize(new THREE.Vector2());
   if (s.x === W && s.y === H) return;
-  W = s.x; H = s.y; [src, ...lv.flat()].forEach((t) => t && t.dispose());
+  W = s.x; H = s.y; [src, aoA, aoB, ...lv.flat()].forEach((t) => t && t.dispose());
   const base = isTouch ? 3 : 2;
-  src = rt(W / base, H / base, true);
+  src = rt(W / base, H / base, true); aoA = rt(W / base, H / base); aoB = rt(W / base, H / base);
   lv = [2, 4, 8].map((f) => [rt(W / base / f, H / base / f), rt(W / base / f, H / base / f)]);
 }
 let skyK = 0, ev = renderer.toneMappingExposure, last = performance.now(), busy = false;
@@ -98,6 +137,13 @@ function afterRender() {
   renderer.autoClear = false; renderer.render(scene, glowCam); renderer.autoClear = ac;
   for (const o of hid) o.visible = true;
   scene.background = bg; scene.backgroundIntensity = bi; scene.fog = fog;
+  // contact shadows: work them out from the depth just drawn, soften, and darken the picture on screen with them
+  if (CFG.ao > 0) {
+    aoMat.uniforms.tD.value = src.depthTexture; aoMat.uniforms.P.value.copy(camera.projectionMatrix); aoMat.uniforms.Pi.value.copy(camera.projectionMatrixInverse);
+    aoMat.uniforms.px.value.set(1 / src.width, 1 / src.height);
+    pass(aoMat, null, aoA); pass(blurMat, aoA, aoB, 1 / aoA.width, 0); pass(blurMat, aoB, aoA, 0, 1 / aoA.height);
+    mulMat.uniforms.t.value = aoA.texture; quad.material = mulMat; renderer.setRenderTarget(null); renderer.autoClear = false; renderer.render(fsScene, fsCam); renderer.autoClear = ac;
+  }
   // c) blur at three sizes
   let from = src;
   for (const [a, b] of lv) { pass(blurMat, from, a, 1 / from.width, 0); pass(blurMat, a, b, 0, 1 / a.height); from = b; }
