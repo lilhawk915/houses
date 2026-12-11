@@ -64,7 +64,7 @@ function setStyle(id, quiet) {
 function initial() {
   const h = /[#&]style=([a-z0-9_-]+)/i.exec(location.hash); if (h) return h[1];
   try { const s = localStorage.getItem("p2w-style"); if (s) return s; } catch { /* private mode */ }
-  return file.open || "white";
+  return file.open || (file.schemes ? "white" : "designed");   // a house with no schemes file keeps opening as designed
 }
 
 // ---------------------------------------------------------------- Style button + list
