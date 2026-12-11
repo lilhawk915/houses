@@ -657,7 +657,7 @@ function tick() {
   }
   placeMeasureLabel();
   drawMinimap();
-  renderer.render(scene, camera);
+  renderer.render(scene, camera); if (window.__p2w && window.__p2w.afterRender) window.__p2w.afterRender();
   requestAnimationFrame(tick);
 }
 
@@ -688,7 +688,7 @@ const capture = {
       if (c.stop) card = { ...stopCard(c.stop), u: c.u };
       where = roomAt(me.x, me.y)?.name || "Outside";
     } else flyToDoll((T - (tourTotal - FLY)) / FLY);
-    renderer.render(scene, camera);
+    renderer.render(scene, camera); if (window.__p2w && window.__p2w.afterRender) window.__p2w.afterRender();
     return [renderer.domElement.toDataURL("image/jpeg", quality), card, where];
   },
   frame(t, quality = 0.93) {
@@ -696,7 +696,7 @@ const capture = {
     const p = tourPose(t);
     me.x = p.x; me.y = p.y; me.yaw = p.yaw; me.pitch = p.pitch; eyeZ = p.z;
     applyCamera(); faceBillboards();
-    renderer.render(scene, camera);
+    renderer.render(scene, camera); if (window.__p2w && window.__p2w.afterRender) window.__p2w.afterRender();
     return renderer.domElement.toDataURL("image/jpeg", quality);   // read back in the same task as the draw
   },
 };
