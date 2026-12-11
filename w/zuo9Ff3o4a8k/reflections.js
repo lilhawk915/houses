@@ -17,7 +17,7 @@ const FINISH = [
   [/quartz|granite|marble|counter/i, 0.12, 0.9, null],
   [/porcelain|ceramic|tub|toilet|sink|enamel/i, 0.10, 0.8, null],
   [/tile/i, 0.16, 0.8, null],
-  [/lvp|hardwood|floor|plank/i, 0.20, 1.8, null],
+  [/lvp|hardwood|floor|plank/i, 0.28, 0.9, null],        // stronger than this washes the wood color out when you look down
   [/appliance|range|fridge|oven|washer|dryer/i, 0.25, 0.9, null],
   [/cabinet|island|door|trim/i, 0.42, 0.45, null],
 ];
