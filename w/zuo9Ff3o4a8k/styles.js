@@ -22,6 +22,36 @@ const STYLES = [
   ...(file.schemes || []).map((s) => ({ ...s, dots: s.dots || [s.parts.siding, s.parts.island || s.parts.cabinets, s.parts.frontdoor].filter(Boolean) })),
 ];
 
+// Real material options (floors, counters): data/finishes.json, made by tools/make_finishes.py. A picture is fetched
+// only when someone picks that option. A look can name options too ("materials": {"floors": "espresso"}).
+const FIN = await fetch("./data/finishes.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const texLoader = new THREE.TextureLoader(), texCache = new Map();
+let picked = {}, applyToken = 0;
+const baseName = (m) => (m.name || "").replace(/\.\d+$/, "");
+function finTex(o) {
+  if (!texCache.has(o.map)) texCache.set(o.map, new Promise((res) => texLoader.load(o.map, (tx) => {
+    tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.colorSpace = THREE.SRGBColorSpace; tx.flipY = false; tx.anisotropy = 8;
+    tx.repeat.set(1 / o.size_m, 1 / o.size_m); res(tx);           // the model's texture coordinates are in metres
+  }, undefined, () => res(null))));
+  return texCache.get(o.map);
+}
+async function applyPicked() {
+  if (!FIN || current === "white") return;
+  const token = ++applyToken; let changed = false;
+  for (const [part, id] of Object.entries(picked)) {
+    const P = FIN.parts[part], o = P && P.options.find((x) => x.id === id);
+    if (!o || !o.map) continue;
+    const tx = await finTex(o); if (!tx || token !== applyToken) return;
+    snap.forEach((s, m) => { if (P.materials.includes(baseName(m))) { m.map = tx; m.color.setRGB(1, 1, 1); if (P.rough != null) m.roughness = Math.min(m.roughness, P.rough); m.needsUpdate = true; } });
+    changed = true;
+  }
+  if (changed && P2W.reflections && P2W.reflections.refresh) P2W.reflections.refresh();
+}
+function pick(part, id) {                                  // viewer picks an option for one part; the rest of the look stays
+  if (id === "as-built") delete picked[part]; else picked[part] = id;
+  setStyle(current, false, true);
+}
+
 // every house material that takes part in the white model, with what it looked like as designed
 const snap = new Map();
 function collect() {
@@ -49,12 +79,14 @@ function whiteOut() {
   });
 }
 let current = null;
-function setStyle(id, quiet) {
+function setStyle(id, quiet, keepPicked) {
   const st = STYLES.find((s) => s.id === id) || STYLES[0];
   if (!snap.size) collect();
   restore();
   if (st.id === "white") whiteOut(); else if (st.parts) P2W.colors.apply(st.parts);
   current = st.id;
+  if (!keepPicked) picked = { ...(st.materials || {}) };   // a new look brings its own materials; picks made after that stay until the next look
+  applyPicked();
   if (P2W.reflections && P2W.reflections.refresh) P2W.reflections.refresh();
   try { localStorage.setItem("p2w-style", st.id); } catch { /* private mode */ }
   if (!quiet) { try { history.replaceState(null, "", location.pathname + location.search + "#style=" + st.id); } catch { /* ignore */ } }
@@ -70,7 +102,7 @@ function initial() {
 // ---------------------------------------------------------------- Style button + list
 const css = document.createElement("style");
 css.textContent = `
-#looks{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 74px);background:var(--paper,#fff);color:var(--ink,#222);border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.16);padding:6px;z-index:12;display:flex;flex-direction:column;min-width:230px;max-width:calc(100vw - 24px)}
+#looks{max-height:calc(100vh - 110px);overflow-y:auto;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 74px);background:var(--paper,#fff);color:var(--ink,#222);border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.16);padding:6px;z-index:12;display:flex;flex-direction:column;min-width:230px;max-width:calc(100vw - 24px)}
 #looks.hidden{display:none}
 #looks button{border:0;background:transparent;font:inherit;font-weight:550;color:inherit;text-align:left;padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:10px}
 #looks button:hover{background:rgba(0,0,0,.06)}
@@ -80,6 +112,12 @@ css.textContent = `
 #looks .dots i{width:16px;height:16px;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.18);margin-left:-5px}
 #looks .dots i:first-child{margin-left:0}
 #looks .note{font-size:11.5px;opacity:.65;padding:6px 10px 4px;max-width:260px}
+#looks .frow{border-top:1px solid rgba(0,0,0,.08);margin-top:4px;padding:8px 10px 2px}
+#looks .fl{font-size:12px;opacity:.8;margin-bottom:6px}
+#looks .chips{display:flex;gap:7px;flex-wrap:wrap}
+#looks button.chip{width:30px;height:30px;padding:0;border-radius:8px;background-size:cover;box-shadow:0 0 0 1px rgba(0,0,0,.22);flex:none}
+#looks button.chip.sel{box-shadow:0 0 0 2px var(--paper,#fff),0 0 0 4px var(--accent,#3d4f4a)}
+#looks button.chip::after{content:none}
 #looks .ph{width:34px;height:24px;border-radius:5px;background-size:cover;background-position:center;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.18)}
 #looks button .mb{margin-left:auto;font-size:11px;opacity:.6;font-weight:500;padding-left:10px}
 #looks button.on .mb{display:none}
@@ -119,12 +157,22 @@ function dotsOf(st) {
 let designedDots = null;
 function draw() {
   panel.innerHTML = STYLES.map((s) => `<button data-id="${s.id}" class="${s.id === current ? "on" : ""}">${s.id === "designed" && !s.dots ? designedDots : dotsOf(s)}${s.name}${s.board ? '<span class="mb">mood board</span>' : ""}</button>`).join("") +
-    `<div class="note">Colors are a preview. Final finishes are chosen with your builder.</div>`;
-  panel.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    finishRows() + `<div class="note">Colors are a preview. Final finishes are chosen with your builder.</div>`;
+  panel.querySelectorAll(".chip").forEach((c) => (c.onclick = (e) => { e.stopPropagation(); pick(c.dataset.part, c.dataset.id); }));
+  panel.querySelectorAll("button[data-id]:not(.chip)").forEach((b) => (b.onclick = () => {
     const st = STYLES.find((s) => s.id === b.dataset.id);
     if (st && st.board) { showBoard(st); panel.classList.add("hidden"); btn.classList.remove("on"); } else { hideBoard(); setStyle(b.dataset.id); }
   }));
   if (boardOf && !board.classList.contains("hidden")) drawBoard();
+}
+function finishRows() {
+  if (!FIN || current === "white") return "";
+  const partColor = Object.fromEntries(P2W.colors.parts().map((x) => [x.id, x.color]));
+  return Object.entries(FIN.parts).map(([part, P]) => {
+    const sel = picked[part] || "as-built", name = (P.options.find((o) => o.id === sel) || P.options[0]).name;
+    return `<div class="frow"><div class="fl">${P.label} · <b>${name}</b></div><div class="chips">${P.options.map((o) =>
+      `<button class="chip ${o.id === sel ? "sel" : ""}" data-part="${part}" data-id="${o.id}" title="${o.name}" style="${o.thumb ? `background-image:url('${o.thumb}')` : `background:${partColor[part] || "#ddd"}`}"></button>`).join("")}</div></div>`;
+  }).join("");
 }
 // ---------------------------------------------------------------- mood board: the photos a look was read from
 const board = document.createElement("div"); board.id = "board"; board.className = "hidden"; document.body.appendChild(board);
@@ -152,5 +200,6 @@ designedDots = dotsOf(STYLES[1]);                       // read while the house 
 setStyle(initial(), true);
 if (/[#&]board=1/.test(location.hash)) { const st = STYLES.find((s) => s.id === current && s.board); if (st) showBoard(st); }
 P2W.styles = { list: () => STYLES.map((s) => ({ id: s.id, name: s.name, board: !!s.board })), set: setStyle, get current() { return current; },
-  board: (id) => { const st = STYLES.find((s) => s.id === id && s.board); if (st) showBoard(st); return !!st; } };
+  board: (id) => { const st = STYLES.find((s) => s.id === id && s.board); if (st) showBoard(st); return !!st; },
+  pick, get picked() { return { ...picked }; }, finishes: () => (FIN ? Object.fromEntries(Object.entries(FIN.parts).map(([k, v]) => [k, v.options.map((o) => o.id)])) : {}) };
 P2W.stylesReady = true;

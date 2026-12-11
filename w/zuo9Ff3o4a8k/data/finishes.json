@@ -1,0 +1,123 @@
+{
+ "license": "All pictures are CC0: polyhaven.com and ambientcg.com. Recolored ones are marked. Stone slab size (1.4 m per repeat) is assumed: the source gives none.",
+ "parts": {
+  "floors": {
+   "label": "Floors",
+   "materials": [
+    "LVP"
+   ],
+   "rough": null,
+   "options": [
+    {
+     "id": "as-built",
+     "name": "Natural oak (as designed)",
+     "source": "Poly Haven laminate_floor_02"
+    },
+    {
+     "id": "wide-oak",
+     "name": "Wide-plank oak",
+     "source": "Poly Haven wood_floor",
+     "map": "./assets/finishes/floors_wide-oak.webp",
+     "thumb": "./assets/finishes/floors_wide-oak_s.webp",
+     "size_m": 1.7,
+     "swatch": "#7f5f42"
+    },
+    {
+     "id": "honey-oak",
+     "name": "Honey oak",
+     "source": "Poly Haven laminate_floor_03",
+     "map": "./assets/finishes/floors_honey-oak.webp",
+     "thumb": "./assets/finishes/floors_honey-oak_s.webp",
+     "size_m": 2.08,
+     "swatch": "#9a7147"
+    },
+    {
+     "id": "grey-oak",
+     "name": "Grey oak",
+     "source": "Poly Haven wood_floor, recolored grey",
+     "map": "./assets/finishes/floors_grey-oak.webp",
+     "thumb": "./assets/finishes/floors_grey-oak_s.webp",
+     "size_m": 1.7,
+     "swatch": "#817b75"
+    },
+    {
+     "id": "espresso",
+     "name": "Espresso",
+     "source": "Poly Haven wood_floor, recolored dark",
+     "map": "./assets/finishes/floors_espresso.webp",
+     "thumb": "./assets/finishes/floors_espresso_s.webp",
+     "size_m": 1.7,
+     "swatch": "#2f1d12"
+    },
+    {
+     "id": "herringbone",
+     "name": "Herringbone oak",
+     "source": "Poly Haven herringbone_parquet",
+     "map": "./assets/finishes/floors_herringbone.webp",
+     "thumb": "./assets/finishes/floors_herringbone_s.webp",
+     "size_m": 3.4,
+     "swatch": "#926f4d"
+    }
+   ]
+  },
+  "counters": {
+   "label": "Counters",
+   "materials": [
+    "Quartz"
+   ],
+   "rough": 0.22,
+   "options": [
+    {
+     "id": "as-built",
+     "name": "White quartz (as designed)",
+     "source": "plain color"
+    },
+    {
+     "id": "white-marble",
+     "name": "White veined marble",
+     "source": "ambientCG Marble019",
+     "map": "./assets/finishes/counters_white-marble.webp",
+     "thumb": "./assets/finishes/counters_white-marble_s.webp",
+     "size_m": 1.4,
+     "swatch": "#e9e9e9"
+    },
+    {
+     "id": "grey-marble",
+     "name": "Grey marble",
+     "source": "ambientCG Marble012",
+     "map": "./assets/finishes/counters_grey-marble.webp",
+     "thumb": "./assets/finishes/counters_grey-marble_s.webp",
+     "size_m": 1.4,
+     "swatch": "#acadb6"
+    },
+    {
+     "id": "soapstone",
+     "name": "Dark soapstone",
+     "source": "ambientCG Marble016",
+     "map": "./assets/finishes/counters_soapstone.webp",
+     "thumb": "./assets/finishes/counters_soapstone_s.webp",
+     "size_m": 1.4,
+     "swatch": "#3d3e3d"
+    },
+    {
+     "id": "black-marble",
+     "name": "Black marble",
+     "source": "ambientCG Marble006",
+     "map": "./assets/finishes/counters_black-marble.webp",
+     "thumb": "./assets/finishes/counters_black-marble_s.webp",
+     "size_m": 1.4,
+     "swatch": "#191919"
+    },
+    {
+     "id": "butcher-block",
+     "name": "Butcher block",
+     "source": "Poly Haven oak_veneer_01",
+     "map": "./assets/finishes/counters_butcher-block.webp",
+     "thumb": "./assets/finishes/counters_butcher-block_s.webp",
+     "size_m": 1.2,
+     "swatch": "#a17e57"
+    }
+   ]
+  }
+ }
+}
