@@ -79,7 +79,30 @@ css.textContent = `
 #looks .dots{display:flex;flex:none}
 #looks .dots i{width:16px;height:16px;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.18);margin-left:-5px}
 #looks .dots i:first-child{margin-left:0}
-#looks .note{font-size:11.5px;opacity:.65;padding:6px 10px 4px;max-width:260px}`;
+#looks .note{font-size:11.5px;opacity:.65;padding:6px 10px 4px;max-width:260px}
+#looks .ph{width:34px;height:24px;border-radius:5px;background-size:cover;background-position:center;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.18)}
+#looks button .mb{margin-left:auto;font-size:11px;opacity:.6;font-weight:500;padding-left:10px}
+#looks button.on .mb{display:none}
+#board{position:fixed;isolation:isolate;left:12px;top:calc(max(12px,env(safe-area-inset-top)) + 62px);width:min(300px,calc(100vw - 24px));max-height:calc(100vh - 190px);overflow-y:auto;background:var(--paper,#fff);color:var(--ink,#222);border-radius:14px;box-shadow:0 6px 28px rgba(0,0,0,.2);z-index:12;padding:12px}
+#board.hidden{display:none}
+#board h3{margin:0 26px 2px 2px;font-size:15px}
+#board .k{font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.55;margin:0 34px 2px 2px}
+#board .x{position:absolute;right:8px;top:8px;z-index:2;border:0;background:rgba(0,0,0,.06);width:28px;height:28px;border-radius:50%;font:inherit;font-size:16px;cursor:pointer;color:inherit}
+#board .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+#board .grid img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;cursor:zoom-in;background:#ddd}
+#board .grid img:first-child:nth-last-child(odd){grid-column:1 / -1;aspect-ratio:16/9}
+#board .fin{display:flex;flex-direction:column;gap:5px;margin:10px 2px 4px}
+#board .fin div{display:flex;align-items:center;gap:9px;font-size:12.5px;line-height:1.25}
+#board .fin i{width:18px;height:18px;border-radius:50%;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
+#board .fin b{font-weight:650}
+#board .go{width:100%;border:0;border-radius:10px;padding:11px;font:inherit;font-weight:650;cursor:pointer;background:var(--accent,#3d4f4a);color:#fff}
+#board .go.done{background:rgba(0,0,0,.07);color:inherit;cursor:default}
+#board .note{font-size:11.5px;opacity:.65;margin:8px 2px 0;line-height:1.35}
+#board-zoom{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:60;display:grid;place-items:center;cursor:zoom-out}
+#board-zoom img{max-width:94vw;max-height:92vh;border-radius:8px}
+@media (max-width:480px){#toolbar button{min-width:0;padding:8px 4px;font-size:10px;letter-spacing:-.01em}#toolbar{gap:0}}
+@media (max-width:700px){#board{left:12px;right:12px;width:auto;top:auto;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 74px);max-height:46vh;-webkit-overflow-scrolling:touch}
+#board .grid{display:flex;gap:6px;overflow-x:auto;margin:8px 0}#board .grid img,#board .grid img:first-child:nth-last-child(odd){width:auto;height:78px;aspect-ratio:4/3;flex:none}}`;
 document.head.appendChild(css);
 const panel = document.createElement("div"); panel.id = "looks"; panel.className = "hidden"; document.body.appendChild(panel);
 ["keydown", "keyup", "pointerdown", "mousedown", "touchstart", "wheel", "click"].forEach((ev) => panel.addEventListener(ev, (e) => e.stopPropagation()));
@@ -88,18 +111,46 @@ $("toolbar").insertBefore(btn, $("btn-layers") || $("btn-help") || null);
 btn.onclick = (e) => { e.stopPropagation(); panel.classList.toggle("hidden"); btn.classList.toggle("on", !panel.classList.contains("hidden")); };
 addEventListener("pointerdown", (e) => { if (!panel.contains(e.target) && !e.target.closest("#btn-style")) { panel.classList.add("hidden"); btn.classList.remove("on"); } });
 function dotsOf(st) {
+  if (st.board && st.board.photos && st.board.photos[0]) return `<span class="ph" style="background-image:url('${st.board.photos[0].thumb}')"></span>`;
   let d = st.dots;
   if (!d) { const p = Object.fromEntries(P2W.colors.parts().map((x) => [x.id, x.color])); d = [p.siding, p.island || p.cabinets, p.frontdoor || p.roof].filter(Boolean); }
   return `<span class="dots">${d.map((c) => `<i style="background:${c}"></i>`).join("")}</span>`;
 }
 let designedDots = null;
 function draw() {
-  panel.innerHTML = STYLES.map((s) => `<button data-id="${s.id}" class="${s.id === current ? "on" : ""}">${s.id === "designed" && !s.dots ? designedDots : dotsOf(s)}${s.name}</button>`).join("") +
+  panel.innerHTML = STYLES.map((s) => `<button data-id="${s.id}" class="${s.id === current ? "on" : ""}">${s.id === "designed" && !s.dots ? designedDots : dotsOf(s)}${s.name}${s.board ? '<span class="mb">mood board</span>' : ""}</button>`).join("") +
     `<div class="note">Colors are a preview. Final finishes are chosen with your builder.</div>`;
-  panel.querySelectorAll("button").forEach((b) => (b.onclick = () => setStyle(b.dataset.id)));
+  panel.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    const st = STYLES.find((s) => s.id === b.dataset.id);
+    if (st && st.board) { showBoard(st); panel.classList.add("hidden"); btn.classList.remove("on"); } else { hideBoard(); setStyle(b.dataset.id); }
+  }));
+  if (boardOf && !board.classList.contains("hidden")) drawBoard();
 }
+// ---------------------------------------------------------------- mood board: the photos a look was read from
+const board = document.createElement("div"); board.id = "board"; board.className = "hidden"; document.body.appendChild(board);
+["keydown", "keyup", "pointerdown", "mousedown", "touchstart", "wheel", "click"].forEach((ev) => board.addEventListener(ev, (e) => e.stopPropagation()));
+let boardOf = null;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function drawBoard() {
+  const st = boardOf, b = st.board, on = current === st.id;
+  board.innerHTML = `<button class="x" title="Close">×</button><div class="k">Mood board</div><h3>${esc(st.name)}</h3>
+    <div class="grid">${b.photos.map((p, i) => `<img src="${p.thumb}" data-i="${i}" alt="Inspiration photo ${i + 1}" loading="lazy">`).join("")}</div>
+    <button class="go ${on ? "done" : ""}">${on ? "Showing this style ✓" : "Style my home like this"}</button>
+    <div class="fin">${(b.finishes || []).map((f) => `<div><i style="background:${st.parts[f.part] || "#ccc"}"></i><span><b>${esc(f.label)}</b>${f.what ? " · " + esc(f.what) : ""}</span></div>`).join("")}</div>
+    <div class="note">${b.notes ? esc(b.notes) + " " : ""}Colors are matched from the photos as a preview. Final finishes are chosen with your builder.${b.credit ? "<br>Photos: " + esc(b.credit) : ""}</div>`;
+  board.querySelector(".x").onclick = hideBoard;
+  board.querySelector(".go").onclick = () => { if (current !== st.id) setStyle(st.id); };
+  board.querySelectorAll(".grid img").forEach((im) => (im.onclick = () => {
+    const z = document.createElement("div"); z.id = "board-zoom"; z.innerHTML = `<img src="${b.photos[+im.dataset.i].src}" alt="">`;
+    z.onclick = () => z.remove(); ["pointerdown", "mousedown", "touchstart", "wheel", "keydown"].forEach((ev) => z.addEventListener(ev, (e) => e.stopPropagation())); document.body.appendChild(z);
+  }));
+}
+function showBoard(st) { boardOf = st; drawBoard(); board.classList.remove("hidden"); }
+function hideBoard() { board.classList.add("hidden"); }
 collect();
 designedDots = dotsOf(STYLES[1]);                       // read while the house still shows its designed colors
 setStyle(initial(), true);
-P2W.styles = { list: () => STYLES.map((s) => ({ id: s.id, name: s.name })), set: setStyle, get current() { return current; } };
+if (/[#&]board=1/.test(location.hash)) { const st = STYLES.find((s) => s.id === current && s.board); if (st) showBoard(st); }
+P2W.styles = { list: () => STYLES.map((s) => ({ id: s.id, name: s.name, board: !!s.board })), set: setStyle, get current() { return current; },
+  board: (id) => { const st = STYLES.find((s) => s.id === id && s.board); if (st) showBoard(st); return !!st; } };
 P2W.stylesReady = true;
