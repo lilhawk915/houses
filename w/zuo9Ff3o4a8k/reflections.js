@@ -43,6 +43,25 @@ function patch(m) {            // specular from the room snapshot only (the bake
 }
 
 const probes = [];
+function shoot(pos, px) {      // one cube snapshot of the room from pos, blurred into the form shiny materials read
+  const rt = new THREE.WebGLCubeRenderTarget(px, { type: THREE.HalfFloatType, generateMipmaps: false });
+  const cam = new THREE.CubeCamera(0.08, 300, rt); cam.position.copy(pos); scene.add(cam);
+  cam.update(renderer, scene); scene.remove(cam);
+  const env = pmrem.fromCubemap(rt.texture).texture; rt.dispose();
+  return env;
+}
+function refresh() {           // colors changed (style switch): retake every snapshot so mirrors show the new colors
+  const hidden = [];
+  ["LM_roof", "LM_ceilings", "LM_furniture"].forEach((g) => { if (groups[g] && !groups[g].visible) { hidden.push(groups[g]); groups[g].visible = true; } });
+  const tm = renderer.toneMapping, rtgt = renderer.getRenderTarget(); renderer.toneMapping = THREE.NoToneMapping;
+  const mats = window.__p2w.mats();
+  for (const p of probes) {
+    const old = p.env; p.env = shoot(p.pos, p.px);
+    for (const m of mats) if (m.envMap === old) m.envMap = p.env;
+    old.dispose();
+  }
+  renderer.toneMapping = tm; renderer.setRenderTarget(rtgt); hidden.forEach((g) => (g.visible = false));
+}
 function build() {
   const size = isTouch ? 128 : 256, small = isTouch ? 64 : 128;
   const upRay = new THREE.Raycaster(); upRay.far = 8;
@@ -59,11 +78,8 @@ function build() {
     upRay.set(pos, new THREE.Vector3(0, 1, 0)); const hit = upRay.intersectObjects(ceil, false)[0];
     const top = pos.y + (hit ? hit.distance : 54 * IN);
     const a = P(Math.min(...xs), Math.min(...ys), fz), b = P(Math.max(...xs), Math.max(...ys), fz);
-    const rt = new THREE.WebGLCubeRenderTarget(r.sqft >= 110 ? size : small, { type: THREE.HalfFloatType, generateMipmaps: false });
-    const cam = new THREE.CubeCamera(0.08, 300, rt); cam.position.copy(pos); scene.add(cam);
-    cam.update(renderer, scene); scene.remove(cam);
-    const env = pmrem.fromCubemap(rt.texture).texture; rt.dispose();
-    probes.push({ room: r, env, pos, min: new THREE.Vector3(Math.min(a.x, b.x), a.y, Math.min(a.z, b.z)), max: new THREE.Vector3(Math.max(a.x, b.x), top, Math.max(a.z, b.z)) });
+    const px = r.sqft >= 110 ? size : small, env = shoot(pos, px);
+    probes.push({ room: r, env, px, pos, min: new THREE.Vector3(Math.min(a.x, b.x), a.y, Math.min(a.z, b.z)), max: new THREE.Vector3(Math.max(a.x, b.x), top, Math.max(a.z, b.z)) });
   }
   renderer.toneMapping = tm; hidden.forEach((g) => (g.visible = false));
 }
@@ -118,6 +134,6 @@ function assign() {
 if (!OFF) {
   await wait(() => { let ok = true; houseRoot.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.lightMap && !(m.lightMap.image && m.lightMap.image.width)) ok = false; }); }); return ok; });
   const t0 = performance.now(); build(); const n = assign();
-  window.__p2w.reflections = { rooms: probes.length, materials: n, ms: Math.round(performance.now() - t0) };
+  window.__p2w.reflections = { rooms: probes.length, materials: n, ms: Math.round(performance.now() - t0), refresh };
 } else window.__p2w.reflections = { off: true };
 window.__p2w.reflectionsReady = true;

@@ -1,0 +1,42 @@
+{
+ "open": "white",
+ "schemes": [
+  {
+   "id": "classic",
+   "name": "Classic",
+   "parts": {
+    "siding": "#cbc4b5",
+    "roof": "#36322e",
+    "trim": "#f5f4ef",
+    "exttrim": "#f2f1ec",
+    "frontdoor": "#6a2025",
+    "walls": "#e8e2d6",
+    "cabinets": "#ece6d8",
+    "island": "#2d3b4e",
+    "counters": "#eae5da",
+    "hardware": "#b08d4c",
+    "floors": "#6b4a32",
+    "windows": "#f4f4f1"
+   }
+  },
+  {
+   "id": "coastal",
+   "name": "Coastal",
+   "parts": {
+    "siding": "#a9b9c1",
+    "roof": "#9da1a4",
+    "trim": "#fafaf7",
+    "exttrim": "#f6f6f3",
+    "frontdoor": "#2f5d6a",
+    "walls": "#f3f3ef",
+    "cabinets": "#f7f7f4",
+    "island": "#8ca7ac",
+    "counters": "#f4f3ef",
+    "hardware": "#b9bcbe",
+    "floors": "#d8c3a2",
+    "windows": "#f4f4f1"
+   }
+  }
+ ],
+ "designed_name": "Modern Farmhouse"
+}
