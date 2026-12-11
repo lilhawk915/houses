@@ -1,0 +1,132 @@
+{
+ "open": "white",
+ "schemes": [
+  {
+   "id": "classic",
+   "name": "Classic",
+   "parts": {
+    "siding": "#cbc4b5",
+    "roof": "#36322e",
+    "trim": "#f5f4ef",
+    "exttrim": "#f2f1ec",
+    "frontdoor": "#6a2025",
+    "walls": "#e8e2d6",
+    "cabinets": "#ece6d8",
+    "island": "#2d3b4e",
+    "counters": "#eae5da",
+    "hardware": "#b08d4c",
+    "floors": "#6b4a32",
+    "windows": "#f4f4f1"
+   }
+  },
+  {
+   "id": "coastal",
+   "name": "Coastal",
+   "parts": {
+    "siding": "#a9b9c1",
+    "roof": "#9da1a4",
+    "trim": "#fafaf7",
+    "exttrim": "#f6f6f3",
+    "frontdoor": "#2f5d6a",
+    "walls": "#f3f3ef",
+    "cabinets": "#f7f7f4",
+    "island": "#8ca7ac",
+    "counters": "#f4f3ef",
+    "hardware": "#b9bcbe",
+    "floors": "#d8c3a2",
+    "windows": "#f4f4f1"
+   }
+  },
+  {
+   "id": "modern-farmhouse",
+   "name": "Modern Farmhouse",
+   "parts": {
+    "siding": "#f1efe8",
+    "roof": "#1c1c1e",
+    "trim": "#f2f1ea",
+    "exttrim": "#f2f1ea",
+    "frontdoor": "#1f1f1f",
+    "walls": "#edebe6",
+    "cabinets": "#f4f2ec",
+    "island": "#2f3a35",
+    "counters": "#efede8",
+    "hardware": "#1d1d1e",
+    "windows": "#1c1c1d"
+   }
+  },
+  {
+   "id": "dark-modern",
+   "name": "Dark Modern",
+   "parts": {
+    "siding": "#3a3d40",
+    "roof": "#1c1c1e",
+    "exttrim": "#2a2c2e",
+    "garage": "#2f3133",
+    "frontdoor": "#a4623f",
+    "posts": "#a4623f",
+    "windows": "#1c1c1d",
+    "walls": "#efeeea",
+    "trim": "#f2f1ec",
+    "cabinets": "#f3f2ee",
+    "island": "#1f2022",
+    "counters": "#f2f1ee",
+    "hardware": "#1d1d1e"
+   }
+  },
+  {
+   "id": "navy-white",
+   "name": "Navy and White",
+   "parts": {
+    "siding": "#27364b",
+    "roof": "#3a3d40",
+    "exttrim": "#f6f6f3",
+    "garage": "#f4f4f1",
+    "frontdoor": "#a4623f",
+    "windows": "#f4f4f1",
+    "walls": "#f1f0ea",
+    "trim": "#f6f5f1",
+    "cabinets": "#f6f5f1",
+    "island": "#27364b",
+    "counters": "#f4f3ef",
+    "hardware": "#b08d4c"
+   }
+  },
+  {
+   "id": "sage-cream",
+   "name": "Sage and Cream",
+   "parts": {
+    "siding": "#8f9a84",
+    "roof": "#4a4640",
+    "exttrim": "#efe9db",
+    "garage": "#efe9db",
+    "frontdoor": "#5b4130",
+    "windows": "#f4f4f1",
+    "walls": "#efe9dd",
+    "trim": "#f3efe6",
+    "cabinets": "#a3ad94",
+    "island": "#efe6d2",
+    "counters": "#eee9de",
+    "hardware": "#b08d4c"
+   }
+  },
+  {
+   "id": "light-airy",
+   "name": "Light and Airy",
+   "parts": {
+    "siding": "#f3f2ee",
+    "roof": "#8d9093",
+    "exttrim": "#fafaf7",
+    "garage": "#f4f4f1",
+    "frontdoor": "#c9a878",
+    "windows": "#f4f4f1",
+    "walls": "#f6f5f1",
+    "trim": "#fafaf7",
+    "cabinets": "#f6f5f2",
+    "island": "#d9d2c4",
+    "counters": "#f5f4f0",
+    "hardware": "#b9bcbe",
+    "floors": "#d8c3a2"
+   }
+  }
+ ]
+}
