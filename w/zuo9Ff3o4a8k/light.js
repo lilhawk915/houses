@@ -12,8 +12,8 @@ await wait(() => window.__p2w && window.__p2w.reflectionsReady);
 const P2W = window.__p2w, { scene, renderer, camera, groups, isTouch, houseRoot } = P2W.three;
 const q = new URLSearchParams(location.search);
 const OFF = q.get("light") === "0";
-const CFG = { glow: +(q.get("glow") ?? 0.42), sky: +(q.get("sky") ?? 0.3), wb: +(q.get("wb") ?? 0.7), indoor: +(q.get("ev") ?? 1.25), outdoor: 1.0,
-  ao: +(q.get("ao") ?? (isTouch ? 0 : 0.5)), aoR: +(q.get("aor") ?? 0.22) };   // contact shadows: strength, reach in metres (off on phones)
+const CFG = { glow: +(q.get("glow") ?? 0.42), sky: +(q.get("sky") ?? 0.3), wb: +(q.get("wb") ?? 0.88), indoor: +(q.get("ev") ?? 1.5), outdoor: 1.0,
+  ao: +(q.get("ao") ?? 0), aoR: +(q.get("aor") ?? 0.13) };   // extra contact shadows: off. The bake already has them, and at half size they drew dotted lines along trim and dark bands in corners (?ao=0.35 to see)
 
 // ---------------------------------------------------------------- 2. white balance (indoor groups only)
 const INDOOR = ["LM_walls", "LM_ceilings", "LM_fixtures", "LM_furniture"];
@@ -24,7 +24,7 @@ function whiteBalance() {
   g.multiplyScalar(lum0 / lum);
   THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.replace(
     "vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;",
-    `vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;\n\t\t#ifdef P2W_INDOOR\n\t\tlightMapIrradiance *= vec3( ${g.x.toFixed(4)}, ${g.y.toFixed(4)}, ${g.z.toFixed(4)} );\n\t\t#endif`);
+    `vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;\n\t\t#ifdef P2W_INDOOR\n\t\tlightMapIrradiance *= vec3( ${g.x.toFixed(4)}, ${g.y.toFixed(4)}, ${g.z.toFixed(4)} );\n\t\t#endif\n\t\t#ifdef P2W_WHITE\n\t\tlightMapIrradiance = vec3( 0.985, 0.992, 1.025 ) * pow( max( dot( lightMapIrradiance, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.0 ), 0.80 );\n\t\t#endif`);
   INDOOR.forEach((k) => groups[k] && groups[k].traverse((o) => {
     if (!o.isMesh) return;
     (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.lightMap && !(m.defines && "P2W_INDOOR" in m.defines)) { m.defines = { ...(m.defines || {}), P2W_INDOOR: "" }; m.needsUpdate = true; } });
@@ -76,14 +76,19 @@ const aoMat = new THREE.ShaderMaterial({
     void main(){
       if (texture2D(tD, v).x >= 0.99999) { gl_FragColor = vec4(1.0); return; }
       vec3 p = vp(v);
-      vec3 x1 = vp(v + vec2(px.x, 0.0)), x0 = vp(v - vec2(px.x, 0.0)), y1 = vp(v + vec2(0.0, px.y)), y0 = vp(v - vec2(0.0, px.y));
-      vec3 dx = abs(x1.z - p.z) < abs(p.z - x0.z) ? x1 - p : p - x0;
-      vec3 dy = abs(y1.z - p.z) < abs(p.z - y0.z) ? y1 - p : p - y0;
+      // the surface's slope, from whichever side continues it in a straight line. At a step (the edge of a trim board) neither
+      // side does: such a pixel gets no shadow at all, or every second one along the edge would turn into a dark dot.
+      vec2 ex = vec2(px.x, 0.0), ey = vec2(0.0, px.y);
+      vec3 xa = vp(v + ex), xb = vp(v - ex), ya = vp(v + ey), yb = vp(v - ey);
+      float exa = abs(vp(v + 2.0 * ex).z - 2.0 * xa.z + p.z), exb = abs(vp(v - 2.0 * ex).z - 2.0 * xb.z + p.z);
+      float eya = abs(vp(v + 2.0 * ey).z - 2.0 * ya.z + p.z), eyb = abs(vp(v - 2.0 * ey).z - 2.0 * yb.z + p.z);
+      vec3 dx = exa < exb ? xa - p : p - xb, dy = eya < eyb ? ya - p : p - yb;
+      float sure = 1.0 - smoothstep(0.0015, 0.004, max(min(exa, exb), min(eya, eyb)) / max(-p.z, 0.5));
       vec3 n = normalize(cross(dx, dy)); if (n.z < 0.0) n = -n;
       vec3 t = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), b = cross(n, t);
       float ang = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
       float ndv = dot(n, normalize(-p));                       // surfaces seen edge-on have unreliable depth: ease off there
-      float occ = 0.0, bias = (0.008 + 0.006 * -p.z) / max(ndv, 0.2);
+      float occ = 0.0, bias = (0.022 + 0.004 * -p.z) / max(ndv, 0.3);      // taller than a trim board: those have their shadow in the bake
       for (int i = 0; i < 12; i++) {
         float fi = float(i), r = sqrt((fi + 0.5) / 12.0), a = ang + fi * 2.39996;
         vec3 dir = cos(a) * r * t + sin(a) * r * b + sqrt(1.0 - r * r) * n;
@@ -92,7 +97,7 @@ const aoMat = new THREE.ShaderMaterial({
         vec3 d = vp(suv) - p; float len = length(d), dn = dot(d, n);       // how far the real surface there rises above this one
         occ += step(bias, dn) * (1.0 - smoothstep(R, R * 1.8, len)) * clamp(dn / max(len, 1e-4) * 1.6, 0.0, 1.0);
       }
-      float fade = (1.0 - smoothstep(5.0, 9.0, -p.z)) * smoothstep(0.2, 0.5, ndv);           // far away a pixel is wider than the shadow: only noise
+      float fade = (1.0 - smoothstep(5.0, 9.0, -p.z)) * smoothstep(0.2, 0.5, ndv) * sure;           // far away a pixel is wider than the shadow: only noise
       gl_FragColor = vec4(vec3(1.0 - K * fade * occ / 12.0), 1.0); }`,
 });
 const mulMat = new THREE.ShaderMaterial({

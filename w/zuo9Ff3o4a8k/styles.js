@@ -12,8 +12,10 @@ await new Promise((r) => setTimeout(r, 350));          // let a saved look.json 
 const P2W = window.__p2w, { groups, houseRoot } = P2W.three;
 const $ = (id) => document.getElementById(id);
 const WHITE = new THREE.Color("#f2f1ed");
-const WHITE_IN = new THREE.Color().setRGB(1.22, 1.36, 1.56);      // indoors the baked light is warm and dim: lean the white the other way so it reads white, not tan
+const WHITE_IN = new THREE.Color().setRGB(0.80, 0.80, 0.80);      // indoors: plain white card. The P2W_WHITE switch in light.js takes the color out of the baked light, so nothing reads tan
+const GREY = new THREE.Color("#8e9094");                 // window frames, handles and other black parts: mid grey, so the model reads as one material
 const ACCENT = /^(WindowVinyl|BlackMetal|Hardware|BlackGlass|DarkPlastic)/;
+const CLEAN = !!(await fetch("./assets/lightmaps.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}))).__clean__;   // light maps from tools/clean_lightmaps.py light the steel too
 const KEEP = ["LM_site", "LM_ground"];                   // lawn, plants, walks stay as they are in every style
 
 const file = await fetch("./data/schemes.json").then((r) => (r.ok ? r.json() : null)).catch(() => null) || {};
@@ -63,19 +65,20 @@ function collect() {
     (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
       if (snap.has(m) || !m.isMeshStandardMaterial || m.transparent || /mirror/i.test(m.name)) return;
       if (m.emissive && m.emissive.getHex() > 0 && m.emissiveIntensity > 0) return;
-      snap.set(m, { indoor: /^LM_(walls|ceilings|fixtures|furniture)/.test(top.name), color: m.color.clone(), map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap, metalness: m.metalness, roughness: m.roughness, envMapIntensity: m.envMapIntensity });
+      snap.set(m, { indoor: /^LM_(walls|ceilings|fixtures|furniture|door)/.test(top.name), color: m.color.clone(), map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap, metalness: m.metalness, roughness: m.roughness, envMapIntensity: m.envMapIntensity });
     });
   });
 }
 function restore() {
   P2W.colors.reset();
-  snap.forEach((s, m) => { m.color.copy(s.color); Object.assign(m, { map: s.map, normalMap: s.normalMap, roughnessMap: s.roughnessMap, metalnessMap: s.metalnessMap, metalness: s.metalness, roughness: s.roughness, envMapIntensity: s.envMapIntensity }); m.needsUpdate = true; });
+  snap.forEach((s, m) => { if (m.defines) delete m.defines.P2W_WHITE; m.color.copy(s.color); Object.assign(m, { map: s.map, normalMap: s.normalMap, roughnessMap: s.roughnessMap, metalnessMap: s.metalnessMap, metalness: s.metalness, roughness: s.roughness, envMapIntensity: s.envMapIntensity }); m.needsUpdate = true; });
 }
 function whiteOut() {
   snap.forEach((s, m) => {
-    if (ACCENT.test(m.name)) return;                     // thin black parts stay black: they outline the windows and read well on white
-    m.color.copy(s.indoor && s.metalness <= 0.5 ? WHITE_IN : WHITE); m.map = m.normalMap = m.roughnessMap = m.metalnessMap = null;
-    if (s.metalness > 0.5) { m.roughness = Math.max(s.roughness, 0.4); m.needsUpdate = true; return; }   // metal has no baked light of its own: keep it mirroring the (now white) room
+    if (s.indoor) m.defines = { ...(m.defines || {}), P2W_WHITE: "" };
+    if (ACCENT.test(m.name)) { m.color.copy(GREY); m.needsUpdate = true; return; }
+    m.color.copy(s.indoor && (CLEAN || s.metalness <= 0.5) ? WHITE_IN : WHITE); m.map = m.normalMap = m.roughnessMap = m.metalnessMap = null;
+    if (s.metalness > 0.5 && !CLEAN) { m.roughness = Math.max(s.roughness, 0.4); m.needsUpdate = true; return; }   // metal has no baked light of its own: keep it mirroring the (now white) room
     m.metalness = 0; m.roughness = Math.max(s.roughness, 0.5); m.envMapIntensity = Math.min(s.envMapIntensity ?? 1, 0.35); m.needsUpdate = true;
   });
 }

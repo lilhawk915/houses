@@ -12,14 +12,16 @@ const IN = 0.0254, OFF = /[?&]refl=0/.test(location.search);
 // how shiny each finish is: [match on material name, roughness, strength of the reflection]
 const FINISH = [
   [/mirror/i, 0.02, 1.0, 1.0],
-  [/stainless|chrome|steel|hardware|faucet|lever|pull|metal(?!.*roof)/i, 0.22, 0.8, null],
+  [/^(black|hardware|darkplastic)/i, 0.38, 0.4, null],      // matte black stays black
+  [/stainless/i, 0.24, 0.55, null],                         // full strength in a white kitchen turns steel white
+  [/stainless|chrome|steel|hardware|faucet|lever|pull|metal(?!.*roof)/i, 0.18, 1.0, null],
   [/glass/i, 0.03, 1.0, null],
   [/quartz|granite|marble|counter/i, 0.12, 0.9, null],
   [/porcelain|ceramic|tub|toilet|sink|enamel/i, 0.10, 0.8, null],
   [/tile/i, 0.16, 0.8, null],
-  [/lvp|hardwood|floor|plank/i, 0.28, 0.9, null],        // stronger than this washes the wood color out when you look down
+  [/lvp|hardwood|floor|plank/i, 0.24, 0.95, null],        // stronger than this washes the wood color out when you look down
   [/appliance|range|fridge|oven|washer|dryer/i, 0.25, 0.9, null],
-  [/cabinet|island|door|trim/i, 0.42, 0.45, null],
+  [/cabinet|island|door|trim/i, 0.42, 0.28, null],
 ];
 const INDOOR = ["LM_walls", "LM_fixtures", "LM_furniture", "LM_door"];
 const finishOf = (m) => FINISH.find((f) => f[0].test(m.name || "")) || (m.metalness > 0.3 ? [null, Math.max(0.15, m.roughness), 1.0, null] : null);
