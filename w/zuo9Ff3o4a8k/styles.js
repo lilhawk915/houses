@@ -12,6 +12,7 @@ await new Promise((r) => setTimeout(r, 350));          // let a saved look.json 
 const P2W = window.__p2w, { groups, houseRoot } = P2W.three;
 const $ = (id) => document.getElementById(id);
 const WHITE = new THREE.Color("#f2f1ed");
+const WHITE_IN = new THREE.Color().setRGB(1.22, 1.36, 1.56);      // indoors the baked light is warm and dim: lean the white the other way so it reads white, not tan
 const ACCENT = /^(WindowVinyl|BlackMetal|Hardware|BlackGlass|DarkPlastic)/;
 const KEEP = ["LM_site", "LM_ground"];                   // lawn, plants, walks stay as they are in every style
 
@@ -62,7 +63,7 @@ function collect() {
     (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
       if (snap.has(m) || !m.isMeshStandardMaterial || m.transparent || /mirror/i.test(m.name)) return;
       if (m.emissive && m.emissive.getHex() > 0 && m.emissiveIntensity > 0) return;
-      snap.set(m, { color: m.color.clone(), map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap, metalness: m.metalness, roughness: m.roughness, envMapIntensity: m.envMapIntensity });
+      snap.set(m, { indoor: /^LM_(walls|ceilings|fixtures|furniture)/.test(top.name), color: m.color.clone(), map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap, metalness: m.metalness, roughness: m.roughness, envMapIntensity: m.envMapIntensity });
     });
   });
 }
@@ -73,7 +74,7 @@ function restore() {
 function whiteOut() {
   snap.forEach((s, m) => {
     if (ACCENT.test(m.name)) return;                     // thin black parts stay black: they outline the windows and read well on white
-    m.color.copy(WHITE); m.map = m.normalMap = m.roughnessMap = m.metalnessMap = null;
+    m.color.copy(s.indoor && s.metalness <= 0.5 ? WHITE_IN : WHITE); m.map = m.normalMap = m.roughnessMap = m.metalnessMap = null;
     if (s.metalness > 0.5) { m.roughness = Math.max(s.roughness, 0.4); m.needsUpdate = true; return; }   // metal has no baked light of its own: keep it mirroring the (now white) room
     m.metalness = 0; m.roughness = Math.max(s.roughness, 0.5); m.envMapIntensity = Math.min(s.envMapIntensity ?? 1, 0.35); m.needsUpdate = true;
   });
@@ -104,6 +105,11 @@ const css = document.createElement("style");
 css.textContent = `
 #looks{max-height:calc(100vh - 110px);overflow-y:auto;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 74px);background:var(--paper,#fff);color:var(--ink,#222);border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.16);padding:6px;z-index:12;display:flex;flex-direction:column;min-width:230px;max-width:calc(100vw - 24px)}
 #looks.hidden{display:none}
+#wf-switch{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 74px);display:flex;gap:2px;padding:4px;border-radius:999px;background:var(--paper,#fff);box-shadow:0 3px 14px rgba(0,0,0,.18);z-index:9}
+#wf-switch button{border:0;border-radius:999px;padding:9px 18px;font:inherit;font-size:13px;font-weight:650;background:transparent;color:var(--ink,#222);cursor:pointer}
+#wf-switch button.on{background:var(--accent,#3d4f4a);color:#fff}
+#hint{bottom:150px}
+@media (max-width:1100px){#wf-switch{left:auto;transform:none;right:max(12px,env(safe-area-inset-right));bottom:auto;top:var(--wf-top,206px)}}
 #looks button{border:0;background:transparent;font:inherit;font-weight:550;color:inherit;text-align:left;padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:10px}
 #looks button:hover{background:rgba(0,0,0,.06)}
 #looks button.on{background:rgba(0,0,0,.08)}
@@ -154,8 +160,22 @@ function dotsOf(st) {
   if (!d) { const p = Object.fromEntries(P2W.colors.parts().map((x) => [x.id, x.color])); d = [p.siding, p.island || p.cabinets, p.frontdoor || p.roof].filter(Boolean); }
   return `<span class="dots">${d.map((c) => `<i style="background:${c}"></i>`).join("")}</span>`;
 }
+// one-tap switch: white walkthrough <-> finished house (goes back to whichever finished look was last on)
+let lastFinished = "designed", lastPicked = {};
+const sw = document.createElement("div"); sw.id = "wf-switch"; sw.setAttribute("role", "group"); sw.setAttribute("aria-label", "White or finished house");
+sw.innerHTML = '<button data-w="1">White</button><button data-w="0">Finished</button>'; document.body.appendChild(sw);
+["pointerdown", "mousedown", "touchstart", "click"].forEach((ev) => sw.addEventListener(ev, (e) => e.stopPropagation()));
+sw.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+  const toWhite = b.dataset.w === "1"; b.blur();
+  if (toWhite === (current === "white")) return;
+  hideBoard();
+  if (toWhite) { lastPicked = { ...picked }; setStyle("white"); } else { const back = { ...lastPicked }; setStyle(lastFinished); if (Object.keys(back).length) { picked = back; setStyle(lastFinished, false, true); } }
+}));
+const placeSwitch = () => sw.style.setProperty("--wf-top", Math.round($("minimap").getBoundingClientRect().bottom + 10) + "px"); placeSwitch(); addEventListener("resize", placeSwitch);   // small screens: under the minimap, clear of the joystick
 let designedDots = null;
 function draw() {
+  if (current !== "white") lastFinished = current;
+  sw.querySelectorAll("button").forEach((b) => { const on = (b.dataset.w === "1") === (current === "white"); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   panel.innerHTML = STYLES.map((s) => `<button data-id="${s.id}" class="${s.id === current ? "on" : ""}">${s.id === "designed" && !s.dots ? designedDots : dotsOf(s)}${s.name}${s.board ? '<span class="mb">mood board</span>' : ""}</button>`).join("") +
     finishRows() + `<div class="note">Colors are a preview. Final finishes are chosen with your builder.</div>`;
   panel.querySelectorAll(".chip").forEach((c) => (c.onclick = (e) => { e.stopPropagation(); pick(c.dataset.part, c.dataset.id); }));
