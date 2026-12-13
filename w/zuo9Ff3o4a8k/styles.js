@@ -88,6 +88,7 @@ function setStyle(id, quiet, keepPicked) {
   if (!snap.size) collect();
   restore();
   if (st.id === "white") whiteOut(); else if (st.parts) P2W.colors.apply(st.parts);
+  if (P2W.furniture && (st.id === "white") !== (current === "white")) P2W.furniture(st.id !== "white");      // the white view is the bare house (Furniture under Layers still brings it back)
   current = st.id;
   if (!keepPicked) picked = { ...(st.materials || {}) };   // a new look brings its own materials; picks made after that stay until the next look
   applyPicked();

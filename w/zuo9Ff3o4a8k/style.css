@@ -109,3 +109,16 @@ kbd { display: inline-block; border: 1px solid #c8cdca; border-bottom-width: 2px
 #goto.hidden { display: none; }
 #goto button { border: 0; background: transparent; font: inherit; font-weight: 550; color: var(--ink); text-align: left; padding: 10px 12px; border-radius: 8px; cursor: pointer; }
 #goto button:hover { background: rgba(0,0,0,.06); }
+
+/* phone: twelve buttons do not fit in one row (the words ran into each other), so they sit in two, and what floats above moves up */
+@media (max-width: 640px) {
+  body { --above: calc(max(14px, env(safe-area-inset-bottom)) + 122px); }
+  #toolbar { display: grid; grid-template-columns: repeat(6, 1fr); width: calc(100vw - 16px); max-width: none; gap: 2px; padding: 4px; }
+  #toolbar button { padding: 7px 0; font-size: 11px; }
+  body #joystick { bottom: calc(var(--above) + 6px); }
+  body #stop-card { bottom: calc(var(--above) + 6px); }
+  body.has-client #stop-card { bottom: calc(var(--above) + 56px); }
+  body #goto, body #layers, body #styles, body #looks, body #board, body #colors { bottom: var(--above); }
+  body #goto { max-height: 50vh; }
+  body #hint { bottom: calc(var(--above) + 14px); width: max-content; }
+}

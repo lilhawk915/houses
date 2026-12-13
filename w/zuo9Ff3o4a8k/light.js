@@ -136,6 +136,7 @@ function afterRender() {
   for (const o of seeThrough) if (o.visible) { o.visible = false; hid.push(o); }
   renderer.toneMapping = THREE.NoToneMapping; scene.fog = null;
   // a) everything black (keeps depth), sky dimmed: what is left is the sky seen through windows
+  black.clippingPlanes = P2W.cut || null;                // dollhouse: cut this pass at the same height
   scene.overrideMaterial = black; scene.backgroundIntensity = skyK; if (skyK < 0.004) scene.background = null;
   renderer.setRenderTarget(src); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, camera);
   // b) the light fixtures themselves, on top, hidden where a wall is in front

@@ -226,14 +226,19 @@ try {
 function topGroup(o) { while (o.parent && o.parent !== houseRoot) o = o.parent; return o.parent === houseRoot ? o : null; }
 
 // ---------------------------------------------------------------- collision + floors (plan inches)
-const segs = [];
-for (const ring of data.collision) for (let i = 0; i < ring.length - 1; i++) segs.push([ring[i][0], ring[i][1], ring[i + 1][0], ring[i + 1][1]]);
-const CELL = 48, grid = new Map();
-segs.forEach((s, i) => {
-  const x0 = Math.floor(Math.min(s[0], s[2]) / CELL) - 1, x1 = Math.floor(Math.max(s[0], s[2]) / CELL) + 1;
-  const y0 = Math.floor(Math.min(s[1], s[3]) / CELL) - 1, y1 = Math.floor(Math.max(s[1], s[3]) / CELL) + 1;
-  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const k = x + "," + y; (grid.get(k) || grid.set(k, []).get(k)).push(i); }
-});
+const CELL = 48;
+function walkGrid(rings) {
+  const segs = [], grid = new Map();
+  for (const ring of rings) for (let i = 0; i < ring.length - 1; i++) segs.push([ring[i][0], ring[i][1], ring[i + 1][0], ring[i + 1][1]]);
+  segs.forEach((s, i) => {
+    const x0 = Math.floor(Math.min(s[0], s[2]) / CELL) - 1, x1 = Math.floor(Math.max(s[0], s[2]) / CELL) + 1;
+    const y0 = Math.floor(Math.min(s[1], s[3]) / CELL) - 1, y1 = Math.floor(Math.max(s[1], s[3]) / CELL) + 1;
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const k = x + "," + y; (grid.get(k) || grid.set(k, []).get(k)).push(i); }
+  });
+  return { segs, grid };
+}
+const walkFull = walkGrid(data.collision), walkEmpty = data.collision_empty ? walkGrid(data.collision_empty) : walkFull;   // empty: the furniture is hidden, so nothing to bump into
+let { segs, grid } = walkFull;
 const RADIUS = 9;   // inches
 function collide(px, py) {
   for (let it = 0; it < 3; it++) {
@@ -273,17 +278,75 @@ function applyCamera() {
 
 // ---------------------------------------------------------------- modes
 function dollPose() {
-  const [fx0, fy0, fx1, fy1] = data.footprint, k = Math.max(1, (fx1 - fx0) / 578.5);
+  const [fx0, fy0, fx1, fy1] = data.footprint;
   const mx = (fx0 + fx1) / 2, my = (fy0 + fy1) / 2;
-  return { target: P(mx, my, 40), pos: P(mx - 250 * k, my - 620 * k, 760 * k) };
+  // high and close, so you look down into the rooms; stand back just enough for the whole house to fit the screen
+  const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), w = fx1 - fx0, h = fy1 - fy0, R = 1.24 * Math.max(w / (2 * half * camera.aspect), (h * 0.9 + 90) / (2 * half)) + h * 0.22;
+  const ty = my - h * 0.10; return { target: P(mx, ty, 20), pos: P(mx - R * 0.10, ty - R * 0.46, R * 0.88) };
 }
 let mode = "walk";            // walk | tour | doll
 const orbit = new OrbitControls(camera, canvas);
 orbit.enabled = false; orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.48;
 orbit.minDistance = 4; orbit.maxDistance = 45 * Math.max(1, (data.footprint[2] - data.footprint[0]) / 578.5);
 const toggles = { roof: true, ceil: true, furn: true };
+// Dollhouse: everything is cut off level 8 ft above the top floor, so you look straight down into each room.
+// The cut shows the inside of the walls, which is painted one flat color: the walls read as solid.
+const CUT_H = 96, topFloor = Math.max(0, ...data.rooms.map((r) => r.floor_z || 0));
+const cutPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), (topFloor + CUT_H) * IN)];
+let cutOn = false;
+THREE.ShaderChunk.opaque_fragment = `#ifdef P2W_CUT\n\tif ( ! gl_FrontFacing ) outgoingLight = vec3( 0.045, 0.055, 0.05 );\n#endif\n` + THREE.ShaderChunk.opaque_fragment;
+function setCut(on) {
+  if (on === cutOn) return; cutOn = on; renderer.localClippingEnabled = true;
+  houseRoot.traverse((o) => {
+    if (!o.isMesh) return; const g = topGroup(o), name = g ? g.name : ""; if (name === "LM_ground") return;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
+      m.clippingPlanes = on ? cutPlanes : null;
+      if (name === "LM_walls" && !m.transparent) {
+        if (on) { if (m.userData.side0 === undefined) m.userData.side0 = m.side; m.side = THREE.DoubleSide; m.defines = { ...(m.defines || {}), P2W_CUT: "" }; }
+        else { m.side = m.userData.side0; if (m.defines) delete m.defines.P2W_CUT; }
+      }
+      m.needsUpdate = true;
+    });
+  });
+}
+// lamp shades and bulbs are drawn with the window glass: cut them out into their own piece so they hide with the furniture
+const lampMeshes = [];
+if (data.lamps && data.lamps.length && groups.UNLIT_glass_glow) {
+  const v = new THREE.Vector3(), found = []; groups.UNLIT_glass_glow.traverse((o) => { if (o.isMesh) found.push(o); });
+  for (const o of found) {
+    const g = o.geometry, pos = g.attributes.position, ix = g.index ? g.index.array : Uint32Array.from({ length: pos.count }, (_, i) => i), keep = [], lamp = [];
+    o.updateWorldMatrix(true, false);
+    for (let i = 0; i < ix.length; i += 3) {
+      v.set(0, 0, 0); for (let k = 0; k < 3; k++) v.add(new THREE.Vector3().fromBufferAttribute(pos, ix[i + k])); v.divideScalar(3).applyMatrix4(o.matrixWorld);
+      const x = v.x / IN, y = -v.z / IN, z = v.y / IN;
+      (z < 72 && data.lamps.some((r) => x > r[0] - 5 && x < r[2] + 5 && y > r[1] - 5 && y < r[3] + 5) ? lamp : keep).push(ix[i], ix[i + 1], ix[i + 2]);
+    }
+    if (!lamp.length || Array.isArray(o.material)) continue;
+    const g2 = g.clone(); g2.setIndex(lamp); g.setIndex(keep);
+    const m2 = new THREE.Mesh(g2, o.material); m2.name = o.name + "_lamps"; m2.position.copy(o.position); m2.quaternion.copy(o.quaternion); m2.scale.copy(o.scale); o.parent.add(m2); lampMeshes.push(m2); meshes.push(m2);
+  }
+}
+// the white view is an empty house: use the light baked without furniture, or the sofa's shadow would stay on the wall
+const emptyMaps = {}; let emptyOn = false;
+function setEmptyLight(on) {
+  if (on === emptyOn) return; emptyOn = on;
+  for (const [g, meta] of Object.entries(lmMeta)) {
+    if (!meta || !meta.empty || !lmCache[g]) continue;
+    if (on && !emptyMaps[g]) { const t = emptyMaps[g] = texLoader.load(`./assets/${(isTouch && meta.empty.mfile) || meta.empty.file}`, () => apply(g, meta)); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.channel = 1; t.anisotropy = 4; }
+    else apply(g, meta);
+  }
+  function apply(g, meta) {                              // swap only once the picture has arrived; nothing flashes
+    const e = emptyOn && emptyMaps[g]; if (emptyOn && !(e.image && e.image.width)) return;
+    groups[g].traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.lightMap) { m.lightMap = e || lmCache[g]; m.lightMapIntensity = (e ? meta.empty.max : meta.max) * Math.PI; } }); });
+    if (window.__p2w && window.__p2w.reflections && window.__p2w.reflections.refresh) window.__p2w.reflections.refresh();
+  }
+}
 function setVis() {
+  setEmptyLight(!toggles.furn);
   const doll = mode === "doll";
+  setCut(doll);
+  for (const l of lampMeshes) l.visible = toggles.furn;
+  ({ segs, grid } = toggles.furn ? walkFull : walkEmpty);
   if (groups.LM_roof) groups.LM_roof.visible = toggles.roof && !doll;
   if (groups.LM_ceilings) groups.LM_ceilings.visible = toggles.ceil && !doll;
   if (groups.LM_furniture) groups.LM_furniture.visible = toggles.furn;
@@ -293,7 +356,7 @@ function setVis() {
 }
 function setMode(m) {
   if (mode === "walk" && document.pointerLockElement) document.exitPointerLock();
-  mode = m;
+  const was = mode; mode = m;
   ["btn-tour", "btn-walk", "btn-doll"].forEach((id) => $(id).classList.remove("on"));
   $({ tour: "btn-tour", walk: "btn-walk", doll: "btn-doll" }[m]).classList.add("on");
   orbit.enabled = m === "doll";
@@ -305,13 +368,23 @@ function setMode(m) {
     camera.up.set(0, 1, 0);
     orbit.update();
   }
-  if (m === "tour") { tourT = 0; fly = null; music.start(); }
-  if (m !== "tour") showStop(null);
+  if (m === "tour") { pickUpTour(was); music.start(); }
+  if (m !== "tour") { showStop(null); back = null; }
+  tourButton();
   setVis();
+}
+// Leaving the tour partway is a pause: the button then says Continue and picks the tour up where it stopped.
+const tourPaused = () => mode !== "tour" && tourT > 0.5;
+function tourButton() {
+  const on = mode === "tour", again = tourPaused();
+  $("btn-tour").innerHTML = on ? "<span>❚❚</span>Pause" : again ? "<span>▶</span>Continue" : "<span>▶</span>Tour";
+  $("btn-tour").title = on ? "Pause the tour and look around (T)" : again ? "Continue the tour where you left it (T)" : "Guided tour (T)";
+  $("btn-restart").classList.toggle("hidden", !again);
 }
 $("btn-walk").onclick = () => { setMode("walk"); hint(isTouch ? "Drag the circle to walk, drag the view to look" : "Click the view, then W A S D + mouse"); };
 $("btn-doll").onclick = () => setMode("doll");
 $("btn-tour").onclick = () => setMode(mode === "tour" ? "walk" : "tour");
+$("btn-restart").onclick = () => { tourT = 0; setMode("tour"); };
 $("tg-roof").onclick = () => { toggles.roof = !toggles.roof; setVis(); };
 $("tg-ceil").onclick = () => { toggles.ceil = !toggles.ceil; setVis(); };
 $("tg-furn").onclick = () => { toggles.furn = !toggles.furn; setVis(); };
@@ -381,7 +454,18 @@ const endLook = (e) => { if (e.pointerId === look.id) look.id = null; };
 canvas.addEventListener("pointerup", endLook); canvas.addEventListener("pointercancel", endLook);
 
 // ---------------------------------------------------------------- guided tour (same path as the video)
-let tourT = 0;
+let tourT = 0, back = null;      // back: the short glide from where you were looking to where the tour stopped
+function pickUpTour(was) {
+  if (!stops) buildStops();
+  fly = null; back = null;
+  tourT = Math.max(0, Math.min(tourT, tourTotal - FLY));
+  if (!tourT) return;
+  const p = tourPose(tourClock(tourT).raw);
+  // still in the same room: glide back. Wandered off (or in the dollhouse): a soft cut, never a slide through walls
+  if (was === "walk" && Math.hypot(p.x - me.x, p.y - me.y) < 150 && roomAt(p.x, p.y) === roomAt(me.x, me.y))
+    back = { x: me.x, y: me.y, z: eyeZ, yaw: me.yaw, pitch: me.pitch, t: 0, T: 1.3 };
+  else canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 600, easing: "ease-out" });
+}
 const tour = data.tour.frames, tourLen = (tour.length - 1) / data.tour.fps;
 // Guided tour = the video path, plus a pause in each main room (card: name, size, one selling point),
 // then the camera rises out through the roof to the dollhouse.
@@ -435,6 +519,7 @@ function flyToDoll(u) {
     fly = { pos: camera.position.clone(), look: camera.position.clone().addScaledVector(dir, 3) };
     if (groups.LM_roof) groups.LM_roof.visible = false;
     if (groups.LM_ceilings) groups.LM_ceilings.visible = false;
+    setCut(true);
   }
   const d = dollPose(), e = ease(Math.min(1, u));
   camera.position.lerpVectors(fly.pos, d.pos, e);
@@ -555,12 +640,73 @@ addEventListener("resize", () => { mmT = null; });
 function jumpToRoom(room) {
   const xs = room.polygon.map((p) => p[0]), ys = room.polygon.map((p) => p[1]);
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  let [tx, ty] = collide(room.label[0], room.label[1]);
-  const corner = [Math.min(...xs) + 18, Math.min(...ys) + 18];
-  if (inPoly(corner[0], corner[1], room.polygon)) [tx, ty] = collide(...corner);
+  // the corner with the longest clear view across the room (nothing between you and the middle, no open door in your face)
+  let [tx, ty] = collide(room.label[0], room.label[1]), best = -1;
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const clear = (ax, ay, bx, by) => { const L = Math.hypot(bx - ax, by - ay), n = Math.ceil(L / 6); for (let i = 1; i <= n; i++) { const qx = ax + (bx - ax) * i / n, qy = ay + (by - ay) * i / n, [sx, sy] = collide(qx, qy); if (Math.hypot(sx - qx, sy - qy) > 4) return L * (i - 1) / n; } return L; };
+  for (const i of [26, 44]) for (const px of [x0 + i, x1 - i]) for (const py of [y0 + i, y1 - i]) {
+    const [qx, qy] = collide(px, py); if (!inPoly(qx, qy, room.polygon)) continue;
+    const a = Math.atan2(cy - qy, cx - qx); let s = 0;
+    for (const da of [-0.5, -0.25, 0, 0.25, 0.5]) s += Math.min(240, clear(qx, qy, qx + Math.cos(a + da) * 240, qy + Math.sin(a + da) * 240));
+    if (s > best) { best = s; tx = qx; ty = qy; }
+  }
   jumpTo(tx, ty, Math.atan2(cy - ty, cx - tx), room.name);
 }
+// ---- double-click (or double-tap) to jump: a room you can see, the spot on the floor, or through a door or wall to the room behind it.
+// Works from the dollhouse too. Right-hand button and the N key go to the next room in order.
+let glide = null;
+function glideTo(x, y, yaw, label) {
+  [x, y] = collide(x, y);
+  glide = { x0: me.x, y0: me.y, x1: x, y1: y, yaw0: me.yaw, dyaw: yaw === null ? 0 : Math.atan2(Math.sin(yaw - me.yaw), Math.cos(yaw - me.yaw)), t: 0, T: Math.min(1.1, 0.35 + Math.hypot(x - me.x, y - me.y) / 420) };
+  if (label) hint(label);
+}
+function hop(nx, ny) {
+  ray.setFromCamera(new THREE.Vector2(nx, ny), camera);
+  const hits = ray.intersectObjects(meshes.filter((m) => isShown(m)), false).filter((h) => !(cutOn && h.point.y > (topFloor + CUT_H) * IN) && !(Array.isArray(h.object.material) ? h.object.material[0] : h.object.material).transparent);
+  const h = hits[0]; if (!h) return false;
+  const x = h.point.x / IN, y = -h.point.z / IN, d = ray.ray.direction, dl = Math.hypot(d.x, d.z) || 1, ux = d.x / dl, uy = -d.z / dl;
+  if (mode === "doll") { let r = roomAt(x, y);
+    for (let k = 4; k <= 24 && !r; k += 4) for (let a = 0; a < 8 && !r; a++) r = roomAt(x + k * Math.cos(a * Math.PI / 4), y + k * Math.sin(a * Math.PI / 4));      // the top of a wall: the room beside it
+    if (!r) return false; jumpToRoom(r); return true; }
+  const here = roomAt(me.x, me.y); let room = roomAt(x, y);
+  if (!room || room === here) {                          // a wall, a door, or the floor of this room
+    const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
+    if (n && Math.abs(n.y) > 0.7 && h.point.y / IN < 60) { glideTo(x, y, null); return true; }
+    let behind = null; for (let k = 3; k < 110 && !behind; k += 3) { const q = roomAt(x + ux * k, y + uy * k); if (q && q !== here && !/closet|linen/i.test(q.name)) behind = q; }
+    if (behind) { jumpToRoom(behind); return true; }
+    if (Math.hypot(x - me.x, y - me.y) < 60) { hint("Nothing behind that wall. Turn around, or press Next."); return true; }
+    if (here) glideTo(x - ux * 36, y - uy * 36, null); else glideTo(x - ux * 60, y - uy * 60, null);
+    return true;
+  }
+  if (Math.hypot(x - me.x, y - me.y) < 420) {             // in sight: glide in through the opening, stopping short of what was clicked
+    let a = Math.max(0, Math.hypot(x - me.x, y - me.y) - 30), tx = me.x + ux * a, ty = me.y + uy * a; if (roomAt(tx, ty) !== room) { tx = x; ty = y; }
+    const [cx, cy] = collide(tx, ty); if (roomAt(cx, cy) === room) { glideTo(cx, cy, null, room.name); return true; }
+  }
+  jumpToRoom(room); return true;
+}
+let lockAt = 0; document.addEventListener("pointerlockchange", () => { lockAt = document.pointerLockElement ? performance.now() : 0; });
+function hopAt(e) {
+  if (measuring || mode === "tour" || mode === "capture") return;
+  const aimed = document.pointerLockElement && performance.now() - lockAt > 700;      // mouse already captured before the first click: aim with the cross
+  if (aimed) hop(0, 0); else hop((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+}
+canvas.addEventListener("dblclick", (e) => { if (!isTouch) hopAt(e); });
+let tap = { t: 0, x: 0, y: 0 }, down = { x: 0, y: 0 };
+canvas.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener("pointerup", (e) => {
+  if (e.pointerType === "mouse" && !isTouch || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) return;
+  const now = performance.now(); if (now - tap.t < 380 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 40) { tap.t = 0; hopAt(e); } else tap = { t: now, x: e.clientX, y: e.clientY };
+});
+const ROUND = data.rooms.filter((r) => !/closet|linen|w\.?i\.?c|mech/i.test(r.name));
+let roundAt = -1;
+function nextRoom(step = 1) {
+  const here = roomAt(me.x, me.y), i = ROUND.indexOf(here); if (i >= 0) roundAt = i;
+  roundAt = (roundAt + step + ROUND.length) % ROUND.length; jumpToRoom(ROUND[roundAt]);
+}
+$("btn-next").onclick = () => { $("btn-next").blur(); nextRoom(1); };
+addEventListener("keydown", (e) => { if (e.target.tagName !== "INPUT" && e.key.toLowerCase() === "n") nextRoom(e.shiftKey ? -1 : 1); });
 function jumpTo(x, y, yaw, label) {
+  glide = null;
   me.x = x; me.y = y; me.yaw = yaw; me.pitch = -0.05;
   eyeZ = floorAt(me.x, me.y) + data.eye;
   setMode("walk"); applyCamera(); if (label) hint(label);
@@ -622,19 +768,29 @@ function tick() {
     const speed = (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 110 : 52) * dt;   // inches/s
     const fx = Math.cos(me.yaw), fy = Math.sin(me.yaw), rx = Math.sin(me.yaw), ry = -Math.cos(me.yaw);
     const L = Math.hypot(f, s) > 1 ? Math.hypot(f, s) : 1;
-    [me.x, me.y] = collide(me.x + ((fx * f + rx * s) / L) * speed, me.y + ((fy * f + ry * s) / L) * speed);
+    if (f || s) glide = null;
+    if (glide) {
+      glide.t = Math.min(glide.T, glide.t + dt); const k = glide.t / glide.T, e = k * k * (3 - 2 * k);
+      me.x = glide.x0 + (glide.x1 - glide.x0) * e; me.y = glide.y0 + (glide.y1 - glide.y0) * e;
+      if (glide.dyaw) me.yaw = glide.yaw0 + glide.dyaw * e;
+      if (k >= 1) glide = null;
+    } else [me.x, me.y] = collide(me.x + ((fx * f + rx * s) / L) * speed, me.y + ((fy * f + ry * s) / L) * speed);
     const target = floorAt(me.x, me.y) + data.eye;
     eyeZ += (target - eyeZ) * Math.min(1, dt * 6);
     applyCamera();
     doorForWalk(dt);
   } else if (mode === "tour") {
     if (!stops) buildStops();
-    tourT += dt;
+    if (back) { back.t += dt; if (back.t >= back.T) back = null; } else tourT += dt;
     if (tourT < tourTotal - FLY) {
       const c = tourClock(tourT);
       setDoor(doorForTour(c.raw));
       const p = tourPose(c.raw);
       me.x = p.x; me.y = p.y; me.yaw = p.yaw + (c.stop ? 0.12 * Math.sin(Math.PI * c.u) : 0); me.pitch = p.pitch; eyeZ = p.z;
+      if (back) {
+        const e = ease(back.t / back.T), mix = (a, b) => a + (b - a) * e, turn = Math.atan2(Math.sin(me.yaw - back.yaw), Math.cos(me.yaw - back.yaw));
+        me.x = mix(back.x, me.x); me.y = mix(back.y, me.y); eyeZ = mix(back.z, eyeZ); me.pitch = mix(back.pitch, me.pitch); me.yaw = back.yaw + turn * e;
+      }
       applyCamera();
       showStop(c.stop);
     } else {
@@ -642,7 +798,7 @@ function tick() {
       flyToDoll((tourT - (tourTotal - FLY)) / FLY);
     }
     $("tour-progress").style.width = `${(100 * tourT) / tourTotal}%`;
-    if (tourT >= tourTotal) { setMode("doll"); hint(isTouch ? "That's the whole house. Drag to spin it, or tap Walk." : "That's the whole house. Drag to spin it, or press Walk to explore.", 4200); }
+    if (tourT >= tourTotal) { tourT = 0; setMode("doll"); hint(isTouch ? "That's the whole house. Drag to spin it, or tap Walk." : "That's the whole house. Drag to spin it, or press Walk to explore.", 4200); }
   } else {
     orbit.update();
   }
@@ -759,7 +915,8 @@ let resumed = false;
     const v = m[1].split(","); const [x, y, yaw, pitch] = v.slice(0, 4).map(Number);
     if ([x, y, yaw, pitch].every(Number.isFinite)) { me.x = x; me.y = y; me.yaw = yaw; me.pitch = pitch; eyeZ = floorAt(x, y) + data.eye; applyCamera(); resumed = true; }
     if (v[4] === "doll") setMode("doll");
-    if (v[4] === "tour") { setMode("tour"); tourT = Number(v[5]) || 0; }
+    tourT = Math.max(0, Number(v[5]) || 0); tourButton();
+    if (v[4] === "tour") setMode("tour");
     history.replaceState(null, "", location.pathname + location.search);
   }
 }
@@ -792,13 +949,13 @@ if (client) {
     $("w-addr").textContent = client.address || "";
     $("w-price").textContent = client.welcome || "";
     $("w-facts").textContent = (client.facts || []).join("  ·  ");
-    $("w-start").onclick = () => { $("welcome").classList.add("hidden"); setMode("tour"); };
+    $("w-start").onclick = () => { $("welcome").classList.add("hidden"); tourT = 0; setMode("tour"); };
     $("w-explore").onclick = () => { $("welcome").classList.add("hidden"); hint(isTouch ? "Drag the circle to walk, drag the view to look" : "Click the view, then W A S D + mouse", 3600); };
     $("welcome").classList.remove("hidden");
   }
 }
 
-window.__p2w = { me, setMode, roomAt, capture, client,
+window.__p2w = { me, setMode, roomAt, capture, client, hop, nextRoom, get cut() { return cutOn ? cutPlanes : null; }, furniture(on) { toggles.furn = on; setVis(); },
   three: { scene, renderer, camera, pmrem, groups, P, floorAt, data, isTouch, get houseRoot() { return houseRoot; } },
   mats() { const s = new Set(); houseRoot.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => s.add(m)); }); return [...s]; }, get stops() { if (!stops) buildStops(); return stops; }, get tourT() { return tourT; }, set tourT(v) { tourT = v; },
   mat(name) { let r = null; houseRoot.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.name === name) r = m; }); }); return r; },
