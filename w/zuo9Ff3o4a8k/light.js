@@ -16,6 +16,7 @@ const CFG = { glow: +(q.get("glow") ?? 0.42), sky: +(q.get("sky") ?? 0.3), wb: +
   ao: +(q.get("ao") ?? 0), aoR: +(q.get("aor") ?? 0.13) };   // extra contact shadows: off. The bake already has them, and at half size they drew dotted lines along trim and dark bands in corners (?ao=0.35 to see)
 
 // ---------------------------------------------------------------- 2. white balance (indoor groups only)
+const CEIL_LIFT = (+(q.get("ceil") ?? 1.3)).toFixed(3);      // house rule: ceilings are white. All color is taken out of the light on them, and the dim parts are lifted
 const INDOOR = ["LM_walls", "LM_ceilings", "LM_fixtures", "LM_furniture"];
 function whiteBalance() {
   // measured cast on white drywall in the Blake bake is about (1.00, 0.90, 0.78); take CFG.wb of it out, keep brightness
@@ -25,9 +26,11 @@ function whiteBalance() {
   THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.replace(
     "vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;",
     `vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;\n\t\t#ifdef P2W_INDOOR\n\t\tlightMapIrradiance *= vec3( ${g.x.toFixed(4)}, ${g.y.toFixed(4)}, ${g.z.toFixed(4)} );\n\t\t#endif\n\t\t#ifdef P2W_WHITE\n\t\tlightMapIrradiance = vec3( 0.985, 0.992, 1.025 ) * pow( max( dot( lightMapIrradiance, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.0 ), 0.80 );\n\t\t#endif`);
+  // ceilings: the last step before the screen. Whatever tinted them (warm bulbs, floor bounce, blue sky), only brightness is kept
+  THREE.ShaderChunk.opaque_fragment = `#ifdef P2W_CEIL\n\toutgoingLight = vec3( ${CEIL_LIFT} * pow( max( dot( outgoingLight, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.0 ), 0.70 ) );\n#endif\n` + THREE.ShaderChunk.opaque_fragment;
   INDOOR.forEach((k) => groups[k] && groups[k].traverse((o) => {
     if (!o.isMesh) return;
-    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.lightMap && !(m.defines && "P2W_INDOOR" in m.defines)) { m.defines = { ...(m.defines || {}), P2W_INDOOR: "" }; m.needsUpdate = true; } });
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.lightMap && !(m.defines && "P2W_INDOOR" in m.defines)) { m.defines = { ...(m.defines || {}), P2W_INDOOR: "", ...(/^Ceiling/.test(m.name) ? { P2W_CEIL: "" } : {}) }; m.needsUpdate = true; } });
   }));
   return g.toArray().map((v) => +v.toFixed(3));
 }
